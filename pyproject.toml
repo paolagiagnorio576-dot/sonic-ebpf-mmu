@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sonic-ebpf-mmu"
+version = "0.1.0"
+description = "SONiC CONFIG_DB lossless shared-buffer MMU simulator, RoCEv2 DCQCN/PFC analyzer, Linux TC eBPF ECN marker, and MCP server"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+  { name = "paolagiagnorio576-dot" }
+]
+dependencies = [
+  "matplotlib>=3.7",
+  "numpy>=1.24",
+]
+
+[project.scripts]
+sonic-ebpf-mmu = "sonic_ebpf_mmu.cli:main"
+sonic-ebpf-mmu-mcp = "sonic_ebpf_mmu.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sonic_ebpf_mmu = ["*.so"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

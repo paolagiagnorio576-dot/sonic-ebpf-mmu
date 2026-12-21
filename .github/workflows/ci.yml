@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-and-mcp:
+    name: Python ${{ matrix.python-version }} & MCP Server
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build C++20 MMU shared library and install package
+        run: |
+          make cpp
+          python -m pip install --upgrade pip
+          python -m pip install . pytest ruff
+
+      - name: Lint and check formatting with Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Run pytest suite (MMU parity, CONFIG_DB audit, CLI, MCP stdio)
+        run: pytest -v
+
+  cpp-and-bpf:
+    name: C++20 MMU Engine & Linux TC eBPF
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install C++20 and eBPF toolchain dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ \
+            clang \
+            llvm \
+            libbpf-dev \
+            linux-headers-generic
+
+      - name: Compile and run C++20 MMU engine and standalone test binary
+        run: |
+          g++ -std=c++20 -O3 -shared -fPIC -Wall -Wextra -Werror csrc/mmu_core.cpp -o src/sonic_ebpf_mmu/_libmmu_core.so
+          g++ -std=c++20 -O3 -Wall -Wextra -Werror csrc/mmu_core.cpp csrc/test_mmu_core.cpp -o csrc/test_mmu_core
+          ./csrc/test_mmu_core
+
+      - name: Compile and run Linux UAPI BPF packet verification harness
+        run: make -C bpf test
+
+      - name: Cross-compile TC eBPF RoCEv2 ECN marker to BPF ELF object
+        run: |
+          export CPATH="/usr/include/$(uname -m)-linux-gnu${CPATH:+:$CPATH}"
+          clang -O2 -target bpf -Wall -Wextra -Werror -c bpf/roce_ecn_mark.c -o /tmp/roce_ecn_mark.o
+          readelf -h /tmp/roce_ecn_mark.o
+          readelf -h /tmp/roce_ecn_mark.o | grep -E "Machine:.*BPF"
+          llvm-objdump -h /tmp/roce_ecn_mark.o | grep -F "classifier"

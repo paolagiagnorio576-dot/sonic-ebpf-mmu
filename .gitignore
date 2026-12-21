@@ -1,0 +1,14 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Compiled shared libraries and host/BPF objects
+*.so
+*.o
+bpf/test_roce_ecn_mark
+csrc/test_mmu_core

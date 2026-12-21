@@ -1,0 +1,113 @@
+{
+  "PORT": {
+    "Ethernet0": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet1": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet2": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet3": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet4": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet5": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet6": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet7": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet8": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet9": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet10": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet11": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet12": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet13": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet14": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet15": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet16": {"speed": "100000", "mtu": "4096", "admin_status": "up"},
+    "Ethernet17": {"speed": "100000", "mtu": "4096", "admin_status": "up"}
+  },
+  "CABLE_LENGTH": {
+    "AZURE": {
+      "Ethernet0": "300m",
+      "Ethernet1": "300m",
+      "Ethernet2": "300m",
+      "Ethernet3": "300m",
+      "Ethernet4": "300m",
+      "Ethernet5": "300m",
+      "Ethernet6": "300m",
+      "Ethernet7": "300m",
+      "Ethernet8": "300m",
+      "Ethernet9": "300m",
+      "Ethernet10": "300m",
+      "Ethernet11": "300m",
+      "Ethernet12": "300m",
+      "Ethernet13": "300m",
+      "Ethernet14": "300m",
+      "Ethernet15": "300m",
+      "Ethernet16": "300m",
+      "Ethernet17": "300m"
+    }
+  },
+  "BUFFER_POOL": {
+    "ingress_lossless_pool": {
+      "size": "8388608",
+      "type": "ingress",
+      "mode": "dynamic",
+      "xoff": "2097152"
+    },
+    "egress_lossless_pool": {
+      "size": "16777216",
+      "type": "egress",
+      "mode": "dynamic"
+    }
+  },
+  "BUFFER_PROFILE": {
+    "pg_lossless_100000_300m_profile": {
+      "pool": "[BUFFER_POOL|ingress_lossless_pool]",
+      "size": "16384",
+      "dynamic_th": "-1",
+      "xon": "16384",
+      "xoff": "131072"
+    },
+    "q_lossless_profile": {
+      "pool": "[BUFFER_POOL|egress_lossless_pool]",
+      "size": "16384",
+      "dynamic_th": "3"
+    }
+  },
+  "BUFFER_PG": {
+    "Ethernet0-Ethernet17|3-4": {
+      "profile": "[BUFFER_PROFILE|pg_lossless_100000_300m_profile]"
+    }
+  },
+  "BUFFER_QUEUE": {
+    "Ethernet0-Ethernet17|3-4": {
+      "profile": "[BUFFER_PROFILE|q_lossless_profile]"
+    }
+  },
+  "WRED_PROFILE": {
+    "ROCE_AGGRESSIVE_ECN": {
+      "ecn": "ecn_all",
+      "green_min_threshold": "32768",
+      "green_max_threshold": "131072",
+      "green_drop_probability": "60"
+    }
+  },
+  "QUEUE": {
+    "Ethernet0-Ethernet17|3-4": {
+      "wred_profile": "[WRED_PROFILE|ROCE_AGGRESSIVE_ECN]"
+    }
+  },
+  "PORT_QOS_MAP": {
+    "Ethernet0-Ethernet17": {
+      "pfc_enable": "3,4",
+      "dscp_to_tc_map": "AZURE",
+      "tc_to_pg_map": "AZURE",
+      "tc_to_queue_map": "AZURE",
+      "wred_profile": "[WRED_PROFILE|ROCE_AGGRESSIVE_ECN]"
+    }
+  },
+  "PFC_WD": {
+    "GLOBAL": {
+      "POLL_INTERVAL": "200"
+    },
+    "Ethernet0": {
+      "action": "drop",
+      "detection_time": "200",
+      "restoration_time": "400"
+    }
+  }
+}
