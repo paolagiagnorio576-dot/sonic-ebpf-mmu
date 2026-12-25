@@ -10,7 +10,7 @@ PYTEST ?= $(if $(VENV_BIN),$(VENV_BIN)/pytest,pytest)
 SO_TARGET := src/sonic_ebpf_mmu/_libmmu_core.so
 CPP_TEST_BIN := csrc/test_mmu_core
 
-.PHONY: all cpp cpp-test bpf test lint clean
+.PHONY: all cpp cpp-test bpf test lint repro-8to1 clean
 
 all: cpp bpf
 
@@ -31,6 +31,9 @@ bpf:
 test: cpp cpp-test
 	$(MAKE) -C bpf test
 	PYTHONPATH=src $(PYTEST)
+
+repro-8to1: cpp
+	PYTHONPATH=src $(PYTHON) scripts/repro_8to1_incast.py
 
 lint:
 	$(RUFF) check .

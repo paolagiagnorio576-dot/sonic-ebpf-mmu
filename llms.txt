@@ -1,14 +1,14 @@
 # sonic-ebpf-mmu
 
-> Deterministic SONiC `CONFIG_DB` lossless shared-buffer MMU digital twin (compiled C++20 + bit-exact Python reference backend), RoCEv2 DCQCN / IEEE 802.1Qbb PFC incast simulator, Linux Traffic Control (`tc`) eBPF RoCEv2 ECN marker, and zero-dependency stdio JSON-RPC 2.0 MCP server.
+> Deterministic SONiC `CONFIG_DB` lossless shared-buffer MMU software model (compiled C++20 + Python reference backend with parity tests; simulation only, not hardware-validated), RoCEv2 DCQCN / IEEE 802.1Qbb PFC incast simulator, Linux Traffic Control (`tc`) eBPF RoCEv2 ECN marker, and zero-dependency stdio JSON-RPC 2.0 MCP server.
 
-`sonic-ebpf-mmu` audits and simulates SONiC lossless switch buffer configurations under AI RoCEv2 microburst workloads (Mixture-of-Experts All-to-All and disaggregated KV-Cache $N$-to-1 incast). It catches `WRED_PROFILE` ECN-above-XOFF watermark inversions and under-provisioned PG `xoff` headroom before deployment, quantifies throughput vs. `p99` latency vs. victim-flow Head-of-Line (HoL) blocking, and auto-tunes `CONFIG_DB` watermarks via CLI or MCP agent tool calls.
+`sonic-ebpf-mmu` audits and simulates SONiC lossless switch buffer configurations under AI RoCEv2 microburst workloads (Mixture-of-Experts All-to-All and disaggregated KV-Cache $N$-to-1 incast). It catches `WRED_PROFILE` ECN-above-XOFF watermark inversions and under-provisioned PG `xoff` headroom before deployment, quantifies throughput vs. `p99` latency vs. victim-flow Head-of-Line (HoL) blocking, and runs a model-guided threshold search that emits a candidate `CONFIG_DB` (to validate on hardware) via CLI or MCP agent tool calls. All results are software-model outputs, not hardware measurements.
 
 ## Key Capabilities & MCP Tools
 
 - `validate_sonic_config_db`: Static physical & mathematical audit of SONiC `BUFFER_POOL`, `BUFFER_PROFILE`, `BUFFER_PG`, `WRED_PROFILE`, `PORT_QOS_MAP`, `CABLE_LENGTH`, and `PFC_WD` tables against $N$-port concurrent fan-in and cable/NIC flight budgets.
-- `simulate_roce_incast`: Nanosecond-resolution discrete-event simulation of $N$-to-1 RoCEv2 bursts (`4096 B` frames, `100 Gbps`, `300 m` SMF) across dynamic-alpha (`T = 2^dynamic_th * FreeShared`) ingress PGs, post-XOFF headroom, egress dequeue WRED/ECN, receiver CNPs, sender DCQCN rate control, and innocent victim-flow HoL blocking.
-- `tune_ecn_watermarks`: Automated sweep over `green_min_threshold` / `green_max_threshold` and PG `xoff` headroom remediation to eliminate PFC pause storms and headroom drops while minimizing `p99` queueing delay above a target utilization floor.
+- `simulate_roce_incast`: Nanosecond-resolution discrete-event simulation of $N$-to-1 RoCEv2 bursts (`4096 B` frames, `100 Gbps`, `300 m` cable) across dynamic-alpha (`T = 2^dynamic_th * FreeShared`) ingress PGs, post-XOFF headroom, egress dequeue WRED/ECN, receiver CNPs, sender DCQCN rate control, and innocent victim-flow HoL blocking.
+- `tune_ecn_watermarks`: Model-guided grid search over `green_min_threshold` / `green_max_threshold` plus PG/pool `xoff` headroom adjustment that, inside the model, avoids PFC pauses and headroom drops while minimizing `p99` queueing delay above a target utilization floor; returns a candidate `CONFIG_DB`.
 - `bpf/roce_ecn_mark.c`: Standards-compliant Linux `SEC("classifier")` TC eBPF C datapath classifier marking IPv4/UDP:4791 RoCEv2 `ECT(0)`/`ECT(1)` packets to `CE (0b11)` above a `BPF_MAP_TYPE_ARRAY` watermark with incremental RFC 1624 `bpf_l3_csum_replace()`.
 
 ## Quick Commands
@@ -23,21 +23,22 @@
   - `sonic-ebpf-mmu tune configs/roce_pfc_deadlock_risk.json --senders 8 --min-efficiency 90.0`
 - MCP stdio server: `sonic-ebpf-mmu-mcp` (or `PYTHONPATH=src python3 -m sonic_ebpf_mmu.mcp_server`)
 
-## Headline Measured Benchmark Facts (`results/mmu_sweep.json`, 100G, 4096B, 300m, 2.0 ms, seed 42)
+## Headline Simulated Benchmark Facts (`results/mmu_sweep.json`, 100G, 4096B, 300m, 2.0 ms, seed 42)
 
 - `roce_safe_ecn.json` (`8-to-1`): `93.4%` egress utilization, `p99 = 272.3 us`, `76.1%` ECN marks, `0` PFC pauses, `0` headroom drops, `0.7%` victim HoL loss (`16-to-1`: `99.5%` util, `p99 = 609.0 us`, `6` PFC pauses, `0` drops).
 - `roce_aggressive_ecn.json` (`8-to-1`): `72.6%` egress utilization, `p99 = 115.9 us`, `80.0%` ECN marks, `0` PFC pauses, `0` headroom drops, `0.5%` victim HoL loss (`16-to-1`: `82.8%` util, `p99 = 290.3 us`, `0` PFC pauses, `0` drops).
 - `roce_pfc_deadlock_risk.json` (`8-to-1`, ECN `4.5 MiB` > `4.0 MiB` XOFF, `32 KiB` headroom): `99.8%` egress utilization, `p99 = 356.3 us`, `0.0%` ECN marks, `75` PFC pauses (`85.0%` pause duty), `347` headroom drops, `81.8%` victim HoL loss (`16-to-1`: `507` PFC pauses, `89.8%` pause duty, `2,909` drops, `91.2%` victim HoL loss).
-- `tune_ecn_watermarks` recovery on `roce_pfc_deadlock_risk.json` (`8-to-1`): tunes `WRED_PROFILE` to `192 KiB / 576 KiB` (`25%`) and raises PG `xoff` headroom to `80 KiB` (`81,920 B`), restoring `91.3%` utilization, `p99 = 255.8 us`, `0` PFC pauses, `0` drops, and `0.7%` victim HoL jitter.
+- `tune_ecn_watermarks` candidate on `roce_pfc_deadlock_risk.json` (`8-to-1`, model output): sets `WRED_PROFILE` to `192 KiB / 576 KiB` (`25%`) and raises PG `xoff` headroom to `80 KiB` (`81,920 B`); the model then shows `91.3%` utilization, `p99 = 255.8 us`, `0` PFC pauses, `0` drops, and `0.7%` victim HoL jitter.
 
 ## Scope & Verification Boundaries
 
-- Userspace MMU engine is a deterministic packet-level digital twin (compiled C++20 + pure-Python parity engine), not a hardware ASIC SAI daemon.
-- `bpf/roce_ecn_mark.c` is verified via a host GCC Linux UAPI `__sk_buff` packet harness (`bpf/test_roce_ecn_mark.c`) and `clang -target bpf` ELF object compilation in GitHub Actions CI; privileged live kernel `tc filter` attachment is not required or assumed in unprivileged CI.
+- Userspace MMU engine is a deterministic packet-level software model (compiled C++20 + pure-Python parity engine), not a hardware ASIC SAI daemon.
+- `bpf/roce_ecn_mark.c` is checked only by a host GCC Linux UAPI `__sk_buff` packet harness (`bpf/test_roce_ecn_mark.c`, helpers re-implemented in userspace) and `clang -target bpf` ELF object compilation in GitHub Actions CI; in-kernel verifier loading, `tc` attachment, live traffic, and any switch ASIC datapath are not exercised.
+- `scripts/repro_8to1_incast.py` (`make repro-8to1`): fixed 8:1 incast showing that PFC can fire with ECN enabled when CNP feedback is sparser than sender rate recovery, and that a headroom deficit stays latent until PFC fires.
 
 ## Core Files
 
-- [README.md](README.md): Architecture diagram, measured 3x3 sweep results, CLI & MCP quickstarts, and verification scope.
+- [README.md](README.md): Architecture diagram, simulated 3x3 sweep results, 8:1 incast reproduction, model limitations, CLI & MCP quickstarts, and verification scope.
 - [AGENTS.md](AGENTS.md): Build/test/lint commands, MCP tool contracts, and MMU/eBPF invariants for coding agents.
 - [CONTRIBUTING.md](CONTRIBUTING.md): Testing, C++/Python parity, benchmark reproducibility, and DCO sign-off guidelines.
 - [csrc/mmu_core.cpp](csrc/mmu_core.cpp): C++20 discrete-event SONiC MMU + PFC + DCQCN core.
@@ -45,4 +46,4 @@
 - [src/sonic_ebpf_mmu/config_db.py](src/sonic_ebpf_mmu/config_db.py): SONiC `CONFIG_DB` parser and static lossless risk auditor.
 - [src/sonic_ebpf_mmu/mmu_sim.py](src/sonic_ebpf_mmu/mmu_sim.py): Simulation API, C++20 ctypes loader, Python parity engine, and ECN tuner.
 - [src/sonic_ebpf_mmu/mcp_server.py](src/sonic_ebpf_mmu/mcp_server.py): Stdio JSON-RPC 2.0 MCP server.
-- [results/mmu_sweep.json](results/mmu_sweep.json): Canonical 3x3 RoCEv2 incast sweep and auto-tuning output.
+- [results/mmu_sweep.json](results/mmu_sweep.json): Canonical simulated 3x3 RoCEv2 incast sweep and threshold-search output.
